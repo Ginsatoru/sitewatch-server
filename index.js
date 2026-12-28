@@ -58,7 +58,7 @@ const route = (method, pattern, fn, access = 'member') => routes.push({
 });
 const num = (p) => v.int(p, 1, Number.MAX_SAFE_INTEGER, 'Id');
 
-const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role });
+const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, avatar_at: u.avatar_at || null });
 
 function state(member) {
   const online = onlineIds();
@@ -68,7 +68,7 @@ function state(member) {
     return { ...m, incident: i ? { id: i.id, started_at: i.started_at, ack_status: i.ack_status, ack_by: i.ack_by, ack_at: i.ack_at, note: i.note } : null };
   });
   return {
-    me: publicUser(member),
+    me: publicUser(db.users.get(member.id)),
     monitors,
     summary: engine.summary(),
     settings: db.settings.get(),
@@ -110,6 +110,16 @@ route('PUT', '/api/me', ({ member, body }) => {
   changed();
   return publicUser(db.users.get(member.id));
 });
+
+// Profile photo: a small image as a data URI (apps resize it first), or null to remove
+route('PUT', '/api/me/avatar', ({ member, body }) => {
+  const image = body.image || null;
+  if (image && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 150 * 1024)) throw new HttpError(400, 'Use a JPEG, PNG or WebP photo under 100 KB');
+  db.users.setAvatar(member.id, image);
+  changed();
+  return publicUser(db.users.get(member.id));
+});
+route('GET', '/api/users/:id/avatar', ({ params }) => db.users.avatar(num(params.id)));
 
 // ---- Accounts (admins only)
 function cleanUser(b, isNew) {

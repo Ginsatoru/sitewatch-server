@@ -60,6 +60,9 @@ function init(file) {
     CREATE INDEX IF NOT EXISTS idx_incidents_started ON incidents(started_at);
     CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   `);
+  // Profile photo (data URI) added later: avatar_at changes on every upload so apps know to refetch
+  const cols = q('PRAGMA table_info(users)').all().map((c) => c.name);
+  if (!cols.includes('avatar')) db.exec('ALTER TABLE users ADD COLUMN avatar TEXT; ALTER TABLE users ADD COLUMN avatar_at INTEGER;');
 }
 
 const close = () => db && db.close();
@@ -144,9 +147,11 @@ function prune(days) {
 }
 
 const users = {
-  get: (id) => q('SELECT id, name, email, role, created_at, last_seen FROM users WHERE id = ?').get(id),
+  get: (id) => q('SELECT id, name, email, role, created_at, last_seen, avatar_at FROM users WHERE id = ?').get(id),
   byEmail: (email) => q('SELECT * FROM users WHERE email = ?').get(email),
-  list: () => q('SELECT id, name, email, role, created_at, last_seen FROM users ORDER BY name COLLATE NOCASE').all(),
+  list: () => q('SELECT id, name, email, role, created_at, last_seen, avatar_at FROM users ORDER BY name COLLATE NOCASE').all(),
+  avatar: (id) => q('SELECT avatar FROM users WHERE id = ?').get(id)?.avatar || null,
+  setAvatar: (id, data) => q('UPDATE users SET avatar = ?, avatar_at = ? WHERE id = ?').run(data, data ? Date.now() : null, id),
   count: () => q('SELECT COUNT(*) AS c FROM users').get().c,
   admins: () => q("SELECT COUNT(*) AS c FROM users WHERE role = 'admin'").get().c,
   add: (u) => Number(q('INSERT INTO users (name, email, pass_hash, role, created_at) VALUES (?, ?, ?, ?, ?)').run(u.name, u.email, u.pass_hash, u.role, Date.now()).lastInsertRowid),
