@@ -57,13 +57,14 @@ async function read(incidentId) {
   const old = get(incidentId);
   let log;
   try {
-    const r = await wpClient.logs(wpStore.sites.secret(site.id), Math.ceil((Date.now() - start) / 1000));
+    const r = await wpClient.logs(wpStore.sites.secret(site.id), Math.ceil((Date.now() - start) / 1000),
+      inc.resolved_at ? Math.max(0, Math.floor((Date.now() - inc.resolved_at) / 1000)) : 0); // repeats after recovery don't count
     const shift = Date.now() - r.now * 1000; // the site's clock may differ from ours
     const end = inc.resolved_at || Infinity;
     const entries = r.entries.map((e) => ({ ...e, first: e.first * 1000 + shift, last: e.last * 1000 + shift })).filter((e) => e.first <= end + 5000);
     log = { error: null, files: r.files, entries: entries.length ? entries : old.entries };
   } catch (err) {
-    const error = /unknown action/i.test(err.message) ? 'Update the SiteWatch Agent on this site to version 1.0.6' : `Could not read the log: ${err.message}`;
+    const error = /unknown action/i.test(err.message) ? 'Update the SiteWatch Agent on this site to version 1.0.7' : `Could not read the log: ${err.message}`;
     log = { error, files: old.files, entries: old.entries };
   }
   if (!db.incidents.get(incidentId)) return null; // deleted meanwhile
