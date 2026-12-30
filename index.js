@@ -11,6 +11,7 @@ const wpStore = require('./wp/store');
 const wpClient = require('./wp/client');
 const WpManager = require('./wp/manager');
 const logo = require('./logo');
+const telegram = require('./telegram');
 
 const PORT = Number(process.env.PORT || 4100);
 const SECRET = process.env.SECRET || '';
@@ -43,6 +44,8 @@ const onlineIds = () => new Set([...clients].map((c) => c.member.id));
 engine.on('change', changed);
 wp.on('change', changed);
 wp.on('event', (e) => broadcast('wp', e));
+wp.on('event', (e) => { if (e.level === 'error') telegram.send(`⚠️ ${e.title}\n${e.body || ''}`); });
+engine.on('alert', telegram.alert);
 // Ends the live streams of a removed user so their app signs out right away
 const dropUser = (id) => { for (const c of clients) if (c.member.id === id) c.res.end(); };
 engine.on('alert', (a) => broadcast('alert', {
@@ -204,6 +207,7 @@ route('POST', '/api/incidents/:id/ack', ({ params, body, member }) => {
   db.incidents.setAck(id, status, status === 'open' ? null : member.name, note);
   db.incidents.event(id, 'status', member.name, note ? `${ACK_TEXT[status]}: ${note}` : ACK_TEXT[status]);
   broadcast('ack', { incidentId: id, status, by: member.name, note, monitor: { id: inc.monitor_id, name: inc.name, url: inc.url } });
+  telegram.ack({ status, by: member.name, note, monitor: inc });
   changed();
   return db.incidents.get(id);
 });
