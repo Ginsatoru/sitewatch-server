@@ -25,6 +25,13 @@ async function send(text) {
   }
 }
 
+// Adds the likely cause to an alert already sent, without a second notification
+function addCause(msg, cause) {
+  if (!msg?.message_id) return;
+  call('editMessageText', { chat_id: CHAT, message_id: msg.message_id, text: `${msg.text}\n\nLikely cause: ${cause}`, link_preview_options: { is_disabled: true } })
+    .catch((err) => console.error('Telegram failed:', err.message));
+}
+
 function took(ms) {
   const m = Math.max(1, Math.round(ms / 60000));
   return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
@@ -41,7 +48,7 @@ function ack({ status, by, note, monitor: m }) {
   if (ACK[status]) return send(`👤 ${m.name}: ${by} ${ACK[status]}${note ? `\n${note}` : ''}`);
 }
 
-module.exports = { send, alert, ack };
+module.exports = { send, alert, ack, addCause };
 
 if (require.main === module) {
   (async () => {

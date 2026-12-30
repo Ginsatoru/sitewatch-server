@@ -85,5 +85,6 @@ module.exports = {
   rescueStatus: (site) => withRetry(() => request(site, 'status', { rescue: true })),
   rescueResolve: (site, job) => request(site, 'resolve', { method: 'POST', body: { job }, rescue: true }),
   progress: (site, job) => request(site, 'progress', { method: 'POST', body: { job }, rescue: true, timeout: 8000 }),
+  logs: (site, age) => request(site, 'logs', { method: 'POST', body: { age }, rescue: true, timeout: 20000 }),
   clearMaintenance: (site, timeout) => request(site, 'clear-maintenance', { method: 'POST', body: { timeout }, rescue: true }),
 };

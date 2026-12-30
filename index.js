@@ -12,6 +12,7 @@ const wpClient = require('./wp/client');
 const WpManager = require('./wp/manager');
 const logo = require('./logo');
 const telegram = require('./telegram');
+const siteLogs = require('./logs');
 
 const PORT = Number(process.env.PORT || 4100);
 const SECRET = process.env.SECRET || '';
@@ -24,6 +25,7 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 db.init(path.join(DATA_DIR, 'sitewatch.db'));
 wpStore.init(db.raw(), auth.cipher(SECRET));
 logo.init();
+siteLogs.init();
 const wp = new WpManager({ store: wpStore, client: wpClient, settings: db.settings });
 
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
@@ -45,7 +47,17 @@ engine.on('change', changed);
 wp.on('change', changed);
 wp.on('event', (e) => broadcast('wp', e));
 wp.on('event', (e) => { if (e.level === 'error') telegram.send(`⚠️ ${e.title}\n${e.body || ''}`); });
-engine.on('alert', telegram.alert);
+// The alert goes out at once, then the site log is read and the likely cause is added to it
+engine.on('alert', async (a) => {
+  try {
+    const sent = telegram.alert(a);
+    if (a.type === 'reminder') return;
+    const known = siteLogs.get(a.incidentId)?.cause;
+    const log = await siteLogs.collect(a.incidentId);
+    changed();
+    if (log?.cause && !known) telegram.addCause(await sent, log.cause);
+  } catch (err) { console.error('Site log failed', err); }
+});
 // Ends the live streams of a removed user so their app signs out right away
 const dropUser = (id) => { for (const c of clients) if (c.member.id === id) c.res.end(); };
 engine.on('alert', (a) => broadcast('alert', {
@@ -197,6 +209,8 @@ route('GET', '/api/incidents', ({ query }) => db.incidents.list({
   status: ['ongoing', 'resolved'].includes(query.get('status')) ? query.get('status') : null,
 }));
 route('GET', '/api/incidents/:id/events', ({ params }) => db.incidents.events(num(params.id)));
+route('GET', '/api/incidents/:id/log', ({ params }) => siteLogs.get(num(params.id)));
+route('POST', '/api/incidents/:id/log', ({ params }) => siteLogs.collect(num(params.id))); // read it again now
 const ACK_TEXT = { open: 'Cleared their status', investigating: 'Is looking into it', contacted: 'Contacted the customer or host' };
 route('POST', '/api/incidents/:id/ack', ({ params, body, member }) => {
   const id = num(params.id);
